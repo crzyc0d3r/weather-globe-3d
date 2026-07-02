@@ -1,0 +1,5 @@
+# frontend: no deps -- just open index.html (three.js loads from CDN)
+# db/seed.py:
+requests>=2.31
+# optional, only for --db mode:
+# psycopg[binary]>=3.1

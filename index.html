@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>3D Weather Globe</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #05070d; color: #dde3ee;
+               font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #globe { position: absolute; inset: 0; }
+  #panel {
+    position: absolute; top: 16px; right: 16px; width: 300px;
+    background: rgba(10, 14, 24, 0.82); border: 1px solid #263048;
+    border-radius: 12px; padding: 14px 16px; backdrop-filter: blur(6px);
+  }
+  #panel h1 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+  #panel .sub { font-size: 12px; color: #8b96ad; margin-bottom: 10px; }
+  #panel .big { font-size: 30px; font-weight: 700; }
+  #panel .cond { font-size: 13px; color: #aab4c8; margin: 2px 0 10px; }
+  #chart { width: 100%; height: 130px; display: block; }
+  #legend { font-size: 11px; color: #6f7a92; margin-top: 6px; }
+  #bar {
+    position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
+    width: min(680px, 92vw); background: rgba(10, 14, 24, 0.82);
+    border: 1px solid #263048; border-radius: 12px; padding: 10px 16px;
+    display: flex; gap: 12px; align-items: center; backdrop-filter: blur(6px);
+  }
+  #play { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #35415f;
+          background: #141b2d; color: #dde3ee; cursor: pointer; font-size: 14px; }
+  #slider { flex: 1; accent-color: #5b8cff; }
+  #timeLabel { font-size: 12px; min-width: 180px; text-align: right; color: #aab4c8; }
+  #timeLabel b { color: #dde3ee; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 10px;
+           margin-left: 6px; vertical-align: middle; }
+  .badge.now { background: #1d3a2a; color: #7fe0a7; }
+  .badge.fc  { background: #3a2a1d; color: #ffc37f; }
+  #hint { position: absolute; left: 16px; bottom: 20px; font-size: 11px; color: #58627c; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="globe"></div>
+
+<div id="panel">
+  <h1 id="cityName">Select a city</h1>
+  <div class="sub" id="cityMeta">Click a weather icon on the globe</div>
+  <div class="big" id="cityTemp">–</div>
+  <div class="cond" id="cityCond"></div>
+  <canvas id="chart" width="268" height="130"></canvas>
+  <div id="legend">10-day temperature — past 7 days · 3-day forecast (shaded)</div>
+</div>
+
+<div id="bar">
+  <button id="play" title="play / pause">▶</button>
+  <input id="slider" type="range" min="0" max="80" step="1" value="56" />
+  <span id="timeLabel"></span>
+</div>
+<div id="hint">drag to orbit · scroll to zoom · click an icon for details</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ------------------------------------------------------------------ data */
+const STEP_H = 3, PAST_DAYS = 7, FORECAST_DAYS = 3;
+const N = (PAST_DAYS + FORECAST_DAYS) * 24 / STEP_H + 1;   // 81 samples
+const NOW_INDEX = PAST_DAYS * 24 / STEP_H;                  // 56
+const baseNow = new Date();
+const times = Array.from({ length: N }, (_, i) =>
+  new Date(baseNow.getTime() + (i - NOW_INDEX) * STEP_H * 3600 * 1000));
+
+const CITIES = [
+  { name: 'New York',   lat:  40.71, lon:  -74.01, base: 12 },
+  { name: 'London',     lat:  51.51, lon:   -0.13, base: 11 },
+  { name: 'Tokyo',      lat:  35.68, lon:  139.69, base: 15 },
+  { name: 'Sydney',     lat: -33.87, lon:  151.21, base: 18 },
+  { name: 'São Paulo',  lat: -23.55, lon:  -46.63, base: 21 },
+  { name: 'Cairo',      lat:  30.04, lon:   31.24, base: 25 },
+  { name: 'Moscow',     lat:  55.76, lon:   37.62, base:  5 },
+  { name: 'Mumbai',     lat:  19.08, lon:   72.88, base: 29 },
+  { name: 'Anchorage',  lat:  61.22, lon: -149.90, base:  0 },
+  { name: 'Cape Town',  lat: -33.92, lon:   18.42, base: 16 },
+];
+
+// deterministic PRNG so the "database" is stable per load
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// synthetic hourly series per city: diurnal cycle + smoothed random walk
+CITIES.forEach((city, ci) => {
+  const rnd = mulberry32(1000 + ci * 97);
+  let drift = 0;
+  city.temps = []; city.codes = [];
+  let cloudiness = rnd();
+  for (let i = 0; i < N; i++) {
+    const d = times[i];
+    const localH = (d.getUTCHours() + d.getUTCMinutes() / 60 + city.lon / 15 + 24) % 24;
+    const diurnal = 5 * Math.sin(2 * Math.PI * (localH - 9) / 24);
+    drift = drift * 0.9 + (rnd() - 0.5) * 1.6;
+    city.temps.push(city.base + diurnal + drift);
+    cloudiness = cloudiness * 0.8 + rnd() * 0.2;
+    const t = city.temps[i];
+    let code;
+    if (cloudiness < 0.35) code = 0;            // clear
+    else if (cloudiness < 0.5) code = 1;        // partly cloudy
+    else if (cloudiness < 0.62) code = 2;       // cloudy
+    else code = (t < 0 ? 4 : 3);                // snow / rain
+    city.codes.push(code);
+  }
+});
+
+const CONDITIONS = ['Clear', 'Partly cloudy', 'Cloudy', 'Rain', 'Snow'];
+function iconFor(code, isDay) {
+  if (code === 0) return isDay ? '☀️' : '🌙';
+  if (code === 1) return isDay ? '⛅' : '☁️';
+  if (code === 2) return '☁️';
+  if (code === 3) return '🌧️';
+  return '❄️';
+}
+
+/* -------------------------------------------------------------- geometry */
+function latLonToVector3(lat, lon, r) {
+  const phi = (90 - lat) * Math.PI / 180;
+  const theta = (lon + 180) * Math.PI / 180;
+  return new THREE.Vector3(
+    -r * Math.sin(phi) * Math.cos(theta),
+     r * Math.cos(phi),
+     r * Math.sin(phi) * Math.sin(theta));
+}
+
+function subsolarPoint(date) {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 0);
+  const doy = (date.getTime() - start) / 86400000;
+  const decl = -23.44 * Math.cos(2 * Math.PI * (doy + 10) / 365);
+  const utcH = date.getUTCHours() + date.getUTCMinutes() / 60;
+  return { lat: decl, lon: 180 - utcH * 15 };
+}
+
+/* ----------------------------------------------------------------- scene */
+const container = document.getElementById('globe');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 0.6, 3.1);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 1.6; controls.maxDistance = 8;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.5;
+controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+// stars
+{
+  const g = new THREE.BufferGeometry();
+  const pos = new Float32Array(1500 * 3);
+  for (let i = 0; i < pos.length; i++) pos[i] = (Math.random() - 0.5) * 80;
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8899bb, size: 0.06 })));
+}
+
+// day/night earth
+const loader = new THREE.TextureLoader();
+loader.setCrossOrigin('anonymous');
+const dayTex = loader.load('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg');
+const nightTex = loader.load('https://unpkg.com/three-globe/example/img/earth-night.jpg');
+dayTex.colorSpace = THREE.SRGBColorSpace;
+nightTex.colorSpace = THREE.SRGBColorSpace;
+
+const globeMat = new THREE.ShaderMaterial({
+  uniforms: {
+    dayTex: { value: dayTex },
+    nightTex: { value: nightTex },
+    sunDir: { value: new THREE.Vector3(1, 0, 0) },
+  },
+  vertexShader: `
+    varying vec2 vUv; varying vec3 vNormalW;
+    void main() {
+      vUv = uv;
+      vNormalW = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D dayTex; uniform sampler2D nightTex; uniform vec3 sunDir;
+    varying vec2 vUv; varying vec3 vNormalW;
+    void main() {
+      float d = dot(normalize(vNormalW), normalize(sunDir));
+      float m = smoothstep(-0.12, 0.25, d);
+      vec3 day = texture2D(dayTex, vUv).rgb;
+      vec3 night = texture2D(nightTex, vUv).rgb * 1.6;  // brighten city lights
+      gl_FragColor = vec4(mix(night, day, m), 1.0);
+    }`,
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 96), globeMat));
+
+// atmosphere rim
+const atmo = new THREE.Mesh(
+  new THREE.SphereGeometry(1.045, 64, 64),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying vec3 vN; varying vec3 vP;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vP = mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vN; varying vec3 vP;
+      void main() {
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(-vP))), 3.0);
+        gl_FragColor = vec4(0.35, 0.55, 1.0, rim * 0.55);
+      }`,
+  }));
+scene.add(atmo);
+
+/* --------------------------------------------------------------- markers */
+const iconCache = new Map();
+function iconTexture(emoji) {
+  if (iconCache.has(emoji)) return iconCache.get(emoji);
+  const c = document.createElement('canvas');
+  c.width = c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.font = '72px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, 48, 54);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  iconCache.set(emoji, tex);
+  return tex;
+}
+
+const markers = new THREE.Group();
+CITIES.forEach(city => {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: iconTexture('☀️'), depthTest: true }));
+  sprite.position.copy(latLonToVector3(city.lat, city.lon, 1.04));
+  sprite.scale.setScalar(0.11);
+  sprite.userData.city = city;
+  markers.add(sprite);
+  city.sprite = sprite;
+  city.unit = latLonToVector3(city.lat, city.lon, 1).normalize();
+});
+scene.add(markers);
+
+/* --------------------------------------------------------- UI + updates */
+const slider = document.getElementById('slider');
+slider.max = String(N - 1);
+const timeLabel = document.getElementById('timeLabel');
+const playBtn = document.getElementById('play');
+let selected = CITIES[0];
+let sunVec = new THREE.Vector3(1, 0, 0);
+
+function fmt(d) {
+  return d.toLocaleString(undefined,
+    { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function update(i) {
+  const date = times[i];
+  const ss = subsolarPoint(date);
+  sunVec = latLonToVector3(ss.lat, ss.lon, 1).normalize();
+  globeMat.uniforms.sunDir.value.copy(sunVec);
+
+  for (const city of CITIES) {
+    const isDay = city.unit.dot(sunVec) > 0;
+    city.sprite.material.map = iconTexture(iconFor(city.codes[i], isDay));
+    city.sprite.material.needsUpdate = true;
+  }
+
+  const badge = i === NOW_INDEX ? '<span class="badge now">now</span>'
+              : i > NOW_INDEX  ? '<span class="badge fc">forecast</span>' : '';
+  timeLabel.innerHTML = `<b>${fmt(date)}</b>${badge}`;
+  renderPanel(i);
+}
+
+function renderPanel(i) {
+  const c = selected;
+  document.getElementById('cityName').textContent = c.name;
+  document.getElementById('cityMeta').textContent =
+    `${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°`;
+  document.getElementById('cityTemp').textContent = `${c.temps[i].toFixed(1)} °C`;
+  const isDay = c.unit.dot(sunVec) > 0;
+  document.getElementById('cityCond').textContent =
+    `${CONDITIONS[c.codes[i]]} · ${isDay ? 'daytime' : 'night'} ${iconFor(c.codes[i], isDay)}`;
+
+  const cv = document.getElementById('chart'), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, pad = 6;
+  ctx.clearRect(0, 0, W, H);
+  const lo = Math.min(...c.temps) - 1, hi = Math.max(...c.temps) + 1;
+  const x = k => pad + (W - 2 * pad) * k / (N - 1);
+  const y = t => H - pad - (H - 2 * pad) * (t - lo) / (hi - lo);
+  // forecast shading
+  ctx.fillStyle = 'rgba(255, 176, 92, 0.10)';
+  ctx.fillRect(x(NOW_INDEX), pad, x(N - 1) - x(NOW_INDEX), H - 2 * pad);
+  // temp line
+  ctx.beginPath();
+  c.temps.forEach((t, k) => k ? ctx.lineTo(x(k), y(t)) : ctx.moveTo(x(k), y(t)));
+  ctx.strokeStyle = '#5b8cff'; ctx.lineWidth = 1.6; ctx.stroke();
+  // now divider
+  ctx.strokeStyle = 'rgba(127, 224, 167, 0.6)';
+  ctx.beginPath(); ctx.moveTo(x(NOW_INDEX), pad); ctx.lineTo(x(NOW_INDEX), H - pad); ctx.stroke();
+  // cursor
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.arc(x(i), y(c.temps[i]), 3.5, 0, Math.PI * 2); ctx.fill();
+  // min/max labels
+  ctx.fillStyle = '#6f7a92'; ctx.font = '10px system-ui';
+  ctx.fillText(`${hi.toFixed(0)}°`, pad, pad + 8);
+  ctx.fillText(`${lo.toFixed(0)}°`, pad, H - pad - 2);
+}
+
+slider.addEventListener('input', () => update(+slider.value));
+
+let playing = false, timer = null;
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playBtn.textContent = playing ? '⏸' : '▶';
+  if (playing) {
+    timer = setInterval(() => {
+      slider.value = String((+slider.value + 1) % N);
+      update(+slider.value);
+    }, 180);
+  } else clearInterval(timer);
+});
+
+// click to select a city
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+renderer.domElement.addEventListener('pointerdown', e => {
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects(markers.children)[0];
+  if (hit) { selected = hit.object.userData.city; renderPanel(+slider.value); }
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+update(NOW_INDEX);
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
