@@ -1,4 +1,4 @@
-# weather-globe-3d
+# Interactive 3D weather globe
 
 An interactive 3D weather globe — day/night terminator over satellite
 imagery, city lights on the dark hemisphere, per-city weather icons that
@@ -49,21 +49,7 @@ one-shot prompt that builds the whole stack.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    OM[Open-Meteo API] --> S[db/seed.py]
-    S -->|COPY| H[(weather_observations<br/>hypertable)]
-    S -->|COPY| F[(weather_forecast)]
-    H -->|hourly refresh policy| CA[(daily_weather<br/>continuous aggregate)]
-    H --> Q[time-range queries<br/>per slider position]
-    CA --> T[trend charts]
-    subgraph Browser["index.html (standalone demo)"]
-        G[Three.js globe<br/>day/night shader] --- SL[time slider]
-        SL --- P[city panel + chart]
-    end
-    Q -. full-stack variant .-> SL
-    T -. full-stack variant .-> P
-```
+![Interactive 3D weather globe · Architecture and data flow](docs/architecture.svg)
 
 ## Run it
 

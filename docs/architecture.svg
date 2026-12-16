@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="911" height="955" viewBox="0 0 911 955" role="img" aria-labelledby="title description">
+  <title id="title">Interactive 3D weather globe · Architecture and data flow</title>
+  <desc id="description">Open-Meteo API → db/seed.py. db/seed.py → weather_observations hypertable (COPY). db/seed.py → weather_forecast (COPY). weather_observations hypertable → daily_weather continuous aggregate (hourly refresh policy). weather_observations hypertable → time-range queries per slider position. daily_weather continuous aggregate → trend charts. Three.js globe day/night shader — time slider. time slider — city panel + chart. time-range queries per slider position → time slider (full-stack variant). trend charts → city panel + chart (full-stack variant).</desc>
+  <style>
+    svg{--bg:#f8fafc;--outline:#c8d7e6;--surface:#fff;--ink:#102947;--soft:#38516c;--border:#a4b9cf;--inverted:#fff;--slate:#526e8a;--cluster:#eef3f9;--tile:#fff}
+    .blue{color:#255cbd}.green{color:#007569}.violet{color:#6747b3}.amber{color:#aa4d11}.red{color:#af3947}.ink{color:var(--ink)}.gray{color:var(--slate)}
+    .page{fill:var(--bg);stroke:var(--outline);stroke-width:1.8}.panel{fill:var(--cluster);stroke:var(--border);stroke-width:1.5;stroke-dasharray:6 5}
+    .node{fill:var(--surface);stroke:currentColor;stroke-opacity:.62;stroke-width:1.8}
+    text{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;text-anchor:middle;font-size:18px;font-weight:600;fill:var(--ink)}
+    .sub{font-size:17px;font-weight:400;fill:var(--soft)}.head{font-size:17px;fill:var(--soft)}.badge{font-size:16px;fill:currentColor}
+    .edge,.glyph{stroke:currentColor;stroke-width:2.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+    .dash{stroke-dasharray:7 6}.edge-bg{stroke:var(--bg);stroke-width:6;fill:none}.arrow{fill:currentColor;stroke:currentColor;stroke-width:1;stroke-linejoin:round}
+    .well{fill:currentColor;fill-opacity:.10}.pill{fill:var(--tile);stroke:currentColor;stroke-opacity:.36;stroke-width:1.2}
+    .ink .node{fill:var(--ink);stroke:var(--ink)}.ink text{fill:var(--inverted)}.ink use{color:var(--inverted)}.ink .well{fill:var(--inverted);fill-opacity:.15}
+    @media(prefers-color-scheme:dark){
+      svg{--bg:#0e1928;--outline:#344862;--surface:#1a2b41;--ink:#e2efff;--soft:#c4d4e9;--border:#526b88;--inverted:#10213a;--slate:#a3bad2;--cluster:#132235;--tile:#14243a}
+      .blue{color:#94baff}.green{color:#64dfc6}.violet{color:#c4adff}.amber{color:#ffbc7f}.red{color:#ff9eac}
+    }
+  </style>
+  <defs>
+    <g id="i-bars" class="glyph"><path d="M7 5v36h36M15 32v-9m11 9V9m11 23V17" stroke-width="4"/></g>
+    <g id="i-clock" class="glyph"><circle cx="24" cy="24" r="20"/><path d="M24 11v14l9 6"/></g>
+    <g id="i-code" class="glyph"><path d="M14 12 3 24l11 12m20-24 11 12-11 12M29 6 19 42"/></g>
+    <g id="i-db" class="glyph"><ellipse cx="24" cy="10" rx="17" ry="6"/><path d="M7 10v28c0 8 34 8 34 0V10M7 24c0 8 34 8 34 0"/></g>
+    <g id="i-send" class="glyph"><path d="M3 20 44 5 30 44l-9-16ZM21 28 44 5M21 28l-4 12 9-5"/></g>
+  </defs>
+  <rect x="1" y="1" width="909" height="953" rx="22" class="page"/>
+  <g transform="translate(26 26)">
+    <rect class="panel" x="555.5" y="432.99" width="295" height="462" rx="17"/>
+    <g class="gray"><path d="M409.5,68.29 C409.5,78.43 409.5,89.77 409.5,100.65" class="edge-bg"/><path d="M409.5,68.29 C409.5,78.43 409.5,89.77 409.5,100.65" class="edge"/><polygon class="arrow" points="413.1,100.31 409.5,110.61 405.89,100.31"/></g>
+    <g class="gray"><path d="M379.99,183.41 C361.22,204.66 336.63,232.51 315.8,256.09" class="edge-bg"/><path d="M379.99,183.41 C361.22,204.66 336.63,232.51 315.8,256.09" class="edge"/><polygon class="arrow" points="318.66,258.3 309.14,263.64 313.25,253.53"/></g>
+    <g class="gray"><path d="M439.01,183.41 C458.88,205.91 485.29,235.81 506.84,260.21" class="edge-bg"/><path d="M439.01,183.41 C458.88,205.91 485.29,235.81 506.84,260.21" class="edge"/><polygon class="arrow" points="509.33,257.58 513.44,267.69 503.92,262.36"/></g>
+    <g class="gray"><path d="M242.03,343.35 C236.3,350.69 230.55,358.46 225.5,365.99 200.29,403.61 175.63,448.69 158.2,482.37" class="edge-bg"/><path d="M242.03,343.35 C236.3,350.69 230.55,358.46 225.5,365.99 200.29,403.61 175.63,448.69 158.2,482.37" class="edge"/><polygon class="arrow" points="161.59,483.66 153.68,491.18 155.17,480.37"/></g>
+    <g class="gray"><path d="M343,343.32 C351.42,350.01 359.24,357.58 365.5,365.99 390.5,399.57 402.8,445.76 408.82,480.89" class="edge-bg"/><path d="M343,343.32 C351.42,350.01 359.24,357.58 365.5,365.99 390.5,399.57 402.8,445.76 408.82,480.89" class="edge"/><polygon class="arrow" points="412.34,480.1 410.36,490.83 405.22,481.21"/></g>
+    <g class="gray"><path d="M184.6,571.47 C215.42,594.07 254.73,622.9 286.55,646.23" class="edge-bg"/><path d="M184.6,571.47 C215.42,594.07 254.73,622.9 286.55,646.23" class="edge"/><polygon class="arrow" points="288.55,643.23 294.72,652.23 284.29,649.04"/></g>
+    <g class="gray"><path d="M688.5,571.27 C688.5,596.73 688.5,630.17 688.5,654.73" class="edge-bg"/><path d="M688.5,571.27 C688.5,596.73 688.5,630.17 688.5,654.73" class="edge"/></g>
+    <g class="gray"><path d="M688.72,723.28 C688.89,748.05 689.11,781.73 689.28,806.54" class="edge-bg"/><path d="M688.72,723.28 C688.89,748.05 689.11,781.73 689.28,806.54" class="edge"/></g>
+    <g class="violet"><path d="M448.39,571.13 C468.57,591.42 495.61,615.67 523.5,632 544.23,644.14 567.98,654.13 590.87,662.15" class="edge-bg"/><path d="M448.39,571.13 C468.57,591.42 495.61,615.67 523.5,632 544.23,644.14 567.98,654.13 590.87,662.15" class="edge dash"/><polygon class="arrow" points="591.88,658.68 600.5,665.38 589.59,665.52"/></g>
+    <g class="violet"><path d="M401.96,723.49 C436.64,742.6 481.83,766.21 523.5,783.99 538.14,790.24 553.74,796.28 569.28,801.92" class="edge-bg"/><path d="M401.96,723.49 C436.64,742.6 481.83,766.21 523.5,783.99 538.14,790.24 553.74,796.28 569.28,801.92" class="edge dash"/><polygon class="arrow" points="570.11,798.39 578.6,805.25 567.69,805.18"/></g>
+    <rect fill="var(--cluster)" x="563.5" y="436.99" width="279" height="34" rx="8"/><text x="703" y="459.59" class="head">index.html (standalone demo)</text>
+    <g class="ink"><rect class="node" x="298" y="-0.01" width="223" height="68" rx="14"/><circle class="well" cx="329" cy="33.99" r="20"/><use xlink:href="#i-send" transform="translate(315.8,20.79) scale(.55)"/><text x="430.5" y="39.99" class="main">Open-Meteo API</text></g>
+    <g class="green"><rect class="node" x="323" y="114.99" width="173" height="68" rx="14"/><circle class="well" cx="354" cy="148.99" r="20"/><use xlink:href="#i-db" transform="translate(340.8,135.79) scale(.55)"/><text x="430.5" y="154.99" class="main">db/seed.py</text></g>
+    <g class="green"><rect class="node" x="140.5" y="266.99" width="266" height="76" rx="14"/><circle class="well" cx="171.5" cy="304.99" r="20"/><use xlink:href="#i-db" transform="translate(158.3,291.79) scale(.55)"/><text x="294.5" y="299.49" class="main">weather_observations</text><text x="294.5" y="322.49" class="sub">hypertable</text></g>
+    <g class="green"><rect class="node" x="433.5" y="270.99" width="224" height="68" rx="14"/><circle class="well" cx="464.5" cy="304.99" r="20"/><use xlink:href="#i-db" transform="translate(451.3,291.79) scale(.55)"/><text x="566.5" y="310.99" class="main">weather_forecast</text></g>
+    <g class="green"><rect class="node" x="0" y="494.99" width="267" height="76" rx="14"/><circle class="well" cx="31" cy="532.99" r="20"/><use xlink:href="#i-db" transform="translate(17.8,519.79) scale(.55)"/><text x="154.5" y="527.49" class="main">daily_weather</text><text x="154.5" y="550.49" class="sub">continuous aggregate</text></g>
+    <g class="blue"><rect class="node" x="293.5" y="494.99" width="242" height="76" rx="14"/><circle class="well" cx="324.5" cy="532.99" r="20"/><use xlink:href="#i-clock" transform="translate(311.3,519.79) scale(.55)"/><text x="435.5" y="527.49" class="main">time-range queries</text><text x="435.5" y="550.49" class="sub">per slider position</text></g>
+    <g class="green"><rect class="node" x="253" y="654.99" width="181" height="68" rx="14"/><circle class="well" cx="284" cy="688.99" r="20"/><use xlink:href="#i-bars" transform="translate(270.8,675.79) scale(.55)"/><text x="364.5" y="694.99" class="main">trend charts</text></g>
+    <g class="ink"><rect class="node" x="576.5" y="494.99" width="224" height="76" rx="14"/><circle class="well" cx="607.5" cy="532.99" r="20"/><use xlink:href="#i-code" transform="translate(594.3,519.79) scale(.55)"/><text x="709.5" y="527.49" class="main">Three.js globe</text><text x="709.5" y="550.49" class="sub">day/night shader</text></g>
+    <g class="blue"><rect class="node" x="604.5" y="654.99" width="168" height="68" rx="14"/><circle class="well" cx="635.5" cy="688.99" r="20"/><use xlink:href="#i-clock" transform="translate(622.3,675.79) scale(.55)"/><text x="709.5" y="694.99" class="main">time slider</text></g>
+    <g class="green"><rect class="node" x="575.5" y="806.99" width="228" height="68" rx="14"/><circle class="well" cx="606.5" cy="840.99" r="20"/><use xlink:href="#i-bars" transform="translate(593.3,827.79) scale(.55)"/><text x="710.5" y="846.99" class="main">city panel + chart</text></g>
+    <g class="gray"><rect class="pill" x="361.68" y="209.99" width="66" height="30" rx="10"/><text x="394.68" y="230.59" class="badge">COPY</text></g>
+    <g class="gray"><rect class="pill" x="493.68" y="209.99" width="66" height="30" rx="10"/><text x="526.68" y="230.59" class="badge">COPY</text></g>
+    <g class="gray"><rect class="pill" x="229.5" y="369.99" width="130" height="51" rx="10"/><text x="294.5" y="390.59" class="badge">hourly refresh</text><text x="294.5" y="411.59" class="badge">policy</text></g>
+    <g class="violet"><rect class="pill" x="527.5" y="598" width="151" height="30" rx="10"/><text x="603" y="618.6" class="badge">full-stack variant</text></g>
+    <g class="violet"><rect class="pill" x="527.5" y="749.99" width="151" height="30" rx="10"/><text x="603" y="770.59" class="badge">full-stack variant</text></g>
+  </g>
+</svg>
